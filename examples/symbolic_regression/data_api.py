@@ -579,34 +579,35 @@ def create_config(problem: Dict[str, Any]) -> str:
     secret = load_secret()
     config_data = {
         "# Configuration for Symbolic Regression Task": f"{problem['dataset_identifier']}/{problem['equation_idx']}",
-        "max_iterations": 200,
+        "max_iterations": 30,
         "log_level": "INFO",
         "target_score": "combined_score",
-        "checkpoint_interval": 10,
+        "checkpoint_interval": 5,
         "llm": {
-            "primary_model": "gpt-4o",
+            "primary_model": "Mistral-Small-3.2-24B-Instruct-2506",
             "primary_model_weight": 0.8,
-            "secondary_model": "o3",
+            "secondary_model": "gpt-oss-120b",
             "secondary_model_weight": 0.2,
-            "api_base": "https://api.openai.com/v1",
+            "api_base": "https://api.hpc.inl.gov/llm/v1",
+            "timeout": 120,
         },
         "prompt": {
             "system_message": system_message,
-            "num_top_programs": 4,
+            "num_top_programs": 2,
             "use_template_stochasticity": True,
         },
         "database": {
-            "population_size": 70,
-            "archive_size": 30,
-            "num_islands": 4,
+            "population_size": 12,
+            "archive_size": 6,
+            "num_islands": 2,
             "elite_selection_ratio": 0.3,
             "exploitation_ratio": 0.6,
         },
         "evaluator": {
-            "timeout": 90,
+            "timeout": 300,
             "cascade_evaluation": False,
             "cascade_thresholds": [1.0],
-            "parallel_evaluations": 4,
+            "parallel_evaluations": 1,
             "use_llm_feedback": False,
         },
         "diff_based_evolution": True,
@@ -705,18 +706,13 @@ def main():
     Initializes datasets and processes problems in parallel using multiprocessing.
     """
     # Determine number of processes to use
-    num_cores_available = os.cpu_count()
-    num_processes = min(max(1, (num_cores_available - 1) if num_cores_available else 4), 24)
+    num_processes = 1
 
     print(f"Starting processing with {num_processes} processes...")
 
     # Define dataset splits and their problem counts
     splits_data = {
-        "bio_pop_growth": 24,
-        "chem_react": 36,
-        "matsci": 25,
-        "phys_osc": 44,
-        # 'lsrtransform': 111  # Uncomment to include this split
+        "bio_pop_growth": 2,
     }
 
     all_tasks = []
