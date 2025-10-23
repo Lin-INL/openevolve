@@ -1,22 +1,43 @@
-from typing import Optional, Any
-
-import json
 from pathlib import Path
 
 import numpy as np
 import h5py
 import datasets
-from huggingface_hub import snapshot_download
 
 from .dataclasses import Equation, Problem
 
-import warnings
+DATASET_ROOT = Path(__file__).resolve().parent.parent / "llm-srbench"
+DATA_SUBDIR = DATASET_ROOT / "data"
+H5_FILENAME = "lsr_bench_data.hdf5"
 
-REPO_ID = "nnheui/llm-srbench"
+
+def _ensure_dataset_present() -> None:
+    if not DATASET_ROOT.exists():
+        raise FileNotFoundError(
+            f"Expected symbolic regression dataset at '{DATASET_ROOT}'. "
+            "Please place the LLM-SRBench files under this directory."
+        )
+    if not DATA_SUBDIR.exists():
+        raise FileNotFoundError(
+            f"Expected parquet data files under '{DATA_SUBDIR}'. "
+            "Ensure the 'data' directory from LLM-SRBench is available."
+        )
+    h5_path = DATASET_ROOT / H5_FILENAME
+    if not h5_path.exists():
+        raise FileNotFoundError(
+            f"Expected HDF5 sample file '{h5_path}'. "
+            "Verify the LLM-SRBench archive was fully extracted."
+        )
 
 
-def _download(repo_id):
-    return snapshot_download(repo_id=repo_id, repo_type="dataset")
+def _load_parquet_split(split_key: str):
+    _ensure_dataset_present()
+    pattern = str(DATA_SUBDIR / f"{split_key}-*.parquet")
+    dataset_dict = datasets.load_dataset(
+        "parquet",
+        data_files={split_key: pattern},
+    )
+    return dataset_dict[split_key]
 
 
 class TransformedFeynmanDataModule:
@@ -25,9 +46,9 @@ class TransformedFeynmanDataModule:
         self._dataset_identifier = "lsr_transform"
 
     def setup(self):
-        self._dataset_dir = Path(_download(repo_id=REPO_ID))
-        ds = datasets.load_dataset(REPO_ID)["lsr_transform"]
-        sample_h5file_path = self._dataset_dir / "lsr_bench_data.hdf5"
+        self._dataset_dir = DATASET_ROOT
+        ds = _load_parquet_split(self._dataset_identifier)
+        sample_h5file_path = self._dataset_dir / H5_FILENAME
         self.problems = []
         with h5py.File(sample_h5file_path, "r") as sample_file:
             for e in ds:
@@ -85,9 +106,10 @@ class BaseSynthDataModule:
         self._default_symbol_descs = default_symbol_descs
 
     def setup(self):
-        self._dataset_dir = Path(_download(repo_id=REPO_ID))
-        ds = datasets.load_dataset(REPO_ID)[f"lsr_synth_{self._dataset_identifier}"]
-        sample_h5file_path = self._dataset_dir / "lsr_bench_data.hdf5"
+        self._dataset_dir = DATASET_ROOT
+        split_key = f"lsr_synth_{self._dataset_identifier}"
+        ds = _load_parquet_split(split_key)
+        sample_h5file_path = self._dataset_dir / H5_FILENAME
         self.problems = []
         with h5py.File(sample_h5file_path, "r") as sample_file:
             for e in ds:
@@ -110,8 +132,6 @@ class BaseSynthDataModule:
                         samples=samples,
                     )
                 )
-        self.name2id = {p.equation_idx: i for i, p in enumerate(self.problems)}
-
         self.name2id = {p.equation_idx: i for i, p in enumerate(self.problems)}
 
     @property
